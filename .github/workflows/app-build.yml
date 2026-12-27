@@ -57,7 +57,7 @@ concurrency:
 jobs:
   build:
     # iOS needs the iOS 26 SDK (Liquid Glass's `glassEffect`), which macos-15's default Xcode lacks.
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -96,45 +96,23 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Pick compiler flags
-        run: |
-          echo 'let x = 1' > "$RUNNER_TEMP/a.swift"
-          flags='$(inherited)'
-          for f in -solver-scope-threshold=50000000 -solver-trail-threshold=500000000 -solver-memory-threshold=4000000000 -solver-expression-time-threshold=900; do
-            if xcrun swiftc -typecheck -Xfrontend "$f" "$RUNNER_TEMP/a.swift"; then flags="$flags -Xfrontend $f"; fi
-          done
-          echo "FLAGS=$flags" | tee -a "$GITHUB_ENV"
-
       - name: Build NOOPiOS
-        id: plain
-        continue-on-error: true
-        run: |
-          xcodebuild -scheme NOOPiOS -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 \
-            -IDEBuildingContinueBuildingAfterErrors=YES "OTHER_SWIFT_FLAGS=$FLAGS" build
+        run: >-
+          xcodebuild -scheme NOOPiOS -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          build
 
-      - name: Split the slow expression in RawColdTier and build again
-        if: steps.plain.outcome == 'failure'
+      # See the header: this compiles StrandTests but cannot run them on this runner.
+      - name: Compile NOOPiOSTests
+        run: >-
+          xcodebuild -scheme NOOPiOS -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          build-for-testing
+
+      - name: Run NOOPiOSTests
         run: |
-          python3 - <<'PY'
-          p = 'Packages/WhoopStore/Sources/WhoopStore/RawColdTier.swift'
-          s = open(p).read()
-          old = """        let prefix = { (start: Int) in
-                      columns.count >= 2 - start && columns.count <= key.count - start
-                          && Array(key[start..<(start + columns.count)]) == columns
-                  }
-          """
-          new = """        let prefix = { (start: Int) -> Bool in
-                      let n: Int = columns.count
-                      guard n >= 2 - start, n <= key.count - start else { return false }
-                      let part: [Int32] = Array(key[start..<(start + n)])
-                      return part == columns
-                  }
-          """
-          assert s.count(old) == 1
-          open(p, 'w').write(s.replace(old, new))
-          PY
-          git diff --stat
-          xcodebuild -scheme NOOPiOS -configuration Debug -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO ARCHS=arm64 \
-            -IDEBuildingContinueBuildingAfterErrors=YES "OTHER_SWIFT_FLAGS=$FLAGS" build
+          xcrun simctl list devices available | grep -E "iOS|iPhone" | head -20
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k,v in sorted(d.items()) if "iOS-27" in k for x in v if x["name"].startswith("iPhone")][0])')
+          xcodebuild -scheme NOOPiOS -configuration Debug -destination "platform=iOS Simulator,id=$ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO test-without-building
