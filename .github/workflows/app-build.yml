@@ -101,6 +101,8 @@ jobs:
           xcodebuild -scheme NOOPiOS -configuration Debug
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          -IDEBuildingContinueBuildingAfterErrors=YES
+          'OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -solver-scope-threshold=50000000 -Xfrontend -solver-trail-threshold=500000000 -Xfrontend -solver-memory-threshold -Xfrontend 4000000000 -Xfrontend -solver-expression-time-threshold=900'
           build
 
       # See the header: this compiles StrandTests but cannot run them on this runner.
@@ -109,4 +111,6 @@ jobs:
           xcodebuild -scheme NOOPiOS -configuration Debug
           -destination 'generic/platform=iOS Simulator'
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          -IDEBuildingContinueBuildingAfterErrors=YES
+          'OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -solver-scope-threshold=50000000 -Xfrontend -solver-trail-threshold=500000000 -Xfrontend -solver-memory-threshold -Xfrontend 4000000000 -Xfrontend -solver-expression-time-threshold=900'
           build-for-testing
